@@ -13,4 +13,5 @@ class Container(containers.DeclarativeContainer):
         UserService,
         user_repo=user_repo,
         hash_password=crypto.provided.encrypt,
+        crypto=crypto,
     )

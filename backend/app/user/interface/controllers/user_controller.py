@@ -1,5 +1,6 @@
 from typing import Annotated
 from fastapi import APIRouter, Depends
+from fastapi.security import OAuth2PasswordRequestForm
 from pydantic import AfterValidator, BaseModel, StringConstraints, EmailStr, Field
 from dependency_injector.wiring import inject, Provide
 from datetime import datetime
@@ -8,6 +9,7 @@ from app.user.infra.repository.user_repo import UserRepository
 from app.user.services.user_service import UserService
 from app.utils.crypto import Crypto
 from containers import Container
+from common.auth import CurrentUser, get_current_user, get_admin_user
 
 router = APIRouter(prefix="/users")
 
@@ -58,17 +60,17 @@ def create_user(
     return created_user
 
 
-@router.put("/{user_id}")
+@router.put("", response_model=UserResponse)
 @inject
 def update_user(
-    user_id: str,
-    user: UpdateUserBody,
+    current_user: Annotated[CurrentUser, Depends(get_current_user)],
+    body: UpdateUserBody,
     user_service: UserService = Depends(Provide[Container.user_service]),
 ):
     user = user_service.update_user(
-        user_id=user_id,
-        name=user.name,
-        password=user.password,
+        user_id=current_user.id,
+        name=body.name,
+        password=body.password,
     )
 
     return user
@@ -79,18 +81,33 @@ def update_user(
 def get_users(
     page: int = 1,
     items_per_page: int = 10,
+    current_user: CurrentUser = Depends(get_admin_user),
     user_service: UserService = Depends(Provide[Container.user_service]),
 ):
 
     total_count, users = user_service.get_users(page, items_per_page)
 
-    return {"total_counts": total_count, "page": page, "users": users}
+    # 키 이름은 GetUserResponse의 필드(total_count)와 같아야 한다
+    return {"total_count": total_count, "page": page, "users": users}
 
 
 @router.delete("", status_code=204)
 @inject
 def delete_user(
-    user_id: int,
+    current_user: Annotated[CurrentUser, Depends(get_current_user)],
     user_service: UserService = Depends(Provide[Container.user_service]),
 ):
-    user_service.delete_user(user_id)
+    user_service.delete_user(current_user.id)
+
+
+@router.post("/login")
+@inject
+def login(
+    form_data: Annotated[OAuth2PasswordRequestForm, Depends()],
+    user_service: UserService = Depends(Provide[Container.user_service]),
+):
+    access_token = user_service.login(
+        email=form_data.username, password=form_data.password
+    )
+
+    return {"access_token": access_token, "token_type": "bearer"}

@@ -10,7 +10,11 @@ from app.utils.db_utils import row_to_dict
 class UserRepository(IUserRepository):
     def save(self, user: UserVO):
         new_user = User(
-            id=user.id, email=user.email, password=user.password, name=user.name
+            id=user.id,
+            email=user.email,
+            password=user.password,
+            name=user.name,
+            role=user.role,
         )
 
         with SessionLocal() as db:

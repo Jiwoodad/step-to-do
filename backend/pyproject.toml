@@ -10,9 +10,12 @@ dependencies = [
     "passlib[bcrypt]>=1.7.4",
     "pwdlib[argon2]>=0.3.1",
     "py-ulid>=1.0.3",
+    "pydantic-settings>=2.15.0",
     "pydantic[email]>=2.14.2",
     "pyjwt>=2.15.1",
     "pymysql>=1.2.3",
+    "python-dotenv>=1.2.4",
+    "python-jose[cryptography]>=3.5.0",
     "python-multipart>=0.0.32",
     "sqlalchemy>=2.0.55",
 ]
