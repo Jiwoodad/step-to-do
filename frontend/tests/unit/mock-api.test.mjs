@@ -268,6 +268,8 @@ describe("사용자별 할 일", () => {
     const alice = await loggedIn(ALICE);
     const bob = await loggedIn(BOB);
     assert.deepEqual((await alice.api.listTodos({})).items.map((t) => t.title), ["예전 할 일"]);
+    const [old] = (await alice.api.listTodos({})).items;
+    assert.deepEqual([old.url, old.place], [null, null], "링크·장소가 없던 할 일은 null");
     assert.equal((await bob.api.listTodos({})).total, 2);
     assert.equal(localStorage.getItem("steptodo:mock-db:v1"), null);
     const created = await alice.api.createTodo({ title: "새 할 일" });
@@ -317,6 +319,24 @@ describe("할 일 규칙 (기존 기능 회귀)", () => {
     assert.equal([...(await api.createTodo({ title: "😀".repeat(100) })).title].length, 100);
     assert.ok((await rejection(api.createTodo({ title: "ok", description: "x".repeat(2001) }))).fieldErrors.description);
     assert.ok((await rejection(api.createTodo({ title: "ok", due_date: "2026-02-30" }))).fieldErrors.due_date);
+  });
+
+  test("링크·장소: 공백 제거, 비우면 null, 길이·형식 검사", async () => {
+    const plain = await api.createTodo({ title: "없음" });
+    assert.deepEqual([plain.url, plain.place], [null, null]);
+
+    const t = await api.createTodo({ title: "약속", url: " https://example.com/a?b=1 ", place: "  강남역 2번 출구 " });
+    assert.deepEqual([t.url, t.place], ["https://example.com/a?b=1", "강남역 2번 출구"]);
+    assert.equal((await api.updateTodo(t.id, { title: "약속 2" })).place, "강남역 2번 출구", "보내지 않은 필드는 그대로");
+    const cleared = await api.updateTodo(t.id, { url: null, place: "   " });
+    assert.deepEqual([cleared.url, cleared.place], [null, null]);
+
+    for (const url of ["javascript:alert(1)", "example.com", "ftp://example.com", "https://", `https://a.com/${"x".repeat(2048)}`]) {
+      const err = await rejection(api.createTodo({ title: "ok", url }));
+      assert.ok(err.status === 422 && err.fieldErrors.url, url.slice(0, 30));
+    }
+    assert.equal((await api.createTodo({ title: "ok", place: "가".repeat(100) })).place.length, 100);
+    assert.ok((await rejection(api.createTodo({ title: "ok", place: "가".repeat(101) }))).fieldErrors.place);
   });
 
   test("없는 항목 404, 잘못된 쿼리 422", async () => {

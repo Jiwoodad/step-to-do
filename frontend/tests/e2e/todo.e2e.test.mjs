@@ -170,6 +170,56 @@ test("2-1·2-2 제목·설명 길이, 잘못된 날짜 거절, 과거 날짜 허
   assert.equal((await titles(page))[0], "😀".repeat(100));
 });
 
+test("링크·장소: 추가하면 목록에 표시, 상세에서 새 탭 링크, 수정해서 비우기", async () => {
+  const page = await start();
+  await addTodo(page, "저녁 약속", { url: "www.example.com/menu", place: "강남역 2번 출구/A&B" });
+  const extras = await page.locator(".todo-item").first().locator(".todo-extra").allTextContents();
+  assert.deepEqual(extras, ["📍 장소 강남역 2번 출구/A&B", "🔗 링크 example.com"]);
+  assert.equal(await page.inputValue("#create-url"), "");
+
+  await page.locator(".todo-main").first().click();
+  const link = (id) => page.$eval(id, (a) => [a.getAttribute("href"), a.target, a.rel]);
+  assert.deepEqual(await link("#detail-url"), ["https://www.example.com/menu", "_blank", "noopener noreferrer"]);
+  assert.deepEqual(await link("#detail-place-map"),
+    [`https://map.kakao.com/link/search/${encodeURIComponent("강남역 2번 출구/A&B")}`, "_blank", "noopener noreferrer"]);
+
+  await page.click("#detail-edit");
+  assert.equal(await page.inputValue("#edit-url"), "https://www.example.com/menu");
+  await page.fill("#edit-url", "");
+  await page.fill("#edit-place", "");
+  await page.click('#edit-form button[type="submit"]');
+  await page.waitForSelector("#detail-view:not([hidden])");
+  await idle(page);
+  assert.equal(await page.isVisible("#detail-url-row"), false);
+  assert.equal(await page.isVisible("#detail-place-row"), false);
+  assert.equal(await page.locator(".todo-item").first().locator(".todo-extra").count(), 0);
+});
+
+test("링크·장소: 잘못된 값은 칸 아래 안내, http(s)가 아닌 저장값은 누를 수 없는 글자로", async () => {
+  const page = await start();
+  await page.fill("#create-title", "잘못된 링크");
+  for (const bad of ["javascript:alert(1)", "그냥 글자", "mailto:a@example.com"]) {
+    await page.fill("#create-url", bad);
+    await page.click('#create-form button[type="submit"]');
+    assert.match(await page.textContent('#create-form [data-error-for="url"]'), /http/, bad);
+    assert.equal(await page.inputValue("#create-url"), bad);
+  }
+  await page.fill("#create-url", "");
+  await page.fill("#create-place", "가".repeat(101));
+  await page.click('#create-form button[type="submit"]');
+  assert.match(await page.textContent('#create-form [data-error-for="place"]'), /100자/);
+  await page.fill("#create-place", "");
+
+  await page.evaluate(() => {
+    const db = JSON.parse(localStorage.getItem("steptodo:mock-db:v2"));
+    db.todos.filter((todo) => todo.owner_id === 1).forEach((todo) => (todo.url = "javascript:alert(1)"));
+    localStorage.setItem("steptodo:mock-db:v2", JSON.stringify(db));
+  });
+  await page.locator(".todo-main").first().click();
+  await page.waitForFunction(() => document.querySelector("#detail-url").textContent.startsWith("javascript:"));
+  assert.equal(await page.getAttribute("#detail-url", "href"), null);
+});
+
 test("2-3 한국 날짜 기준 기한 초과 (브라우저 시간대가 달라도)", async () => {
   opened = await openApp(browser, server.origin, { contextOptions: { timezoneId: "America/Los_Angeles" } });
   const { page } = opened;

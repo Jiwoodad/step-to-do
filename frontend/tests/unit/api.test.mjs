@@ -91,8 +91,8 @@ test("회원가입·이메일 인증은 JSON, 토큰 없음, 비밀번호 확인
 test("할 일 생성 본문에는 소유자 ID가 없다", async () => {
   session.start({ access_token: "t" });
   nextResponse = { status: 201, body: todo };
-  await api.createTodo({ title: "x", description: null, due_date: null, owner_id: 99, user_id: 99 });
-  assert.deepEqual(Object.keys(JSON.parse(calls[0].init.body)).sort(), ["description", "due_date", "title"]);
+  await api.createTodo({ title: "x", description: null, due_date: null, url: null, place: null, owner_id: 99, user_id: 99 });
+  assert.deepEqual(Object.keys(JSON.parse(calls[0].init.body)).sort(), ["description", "due_date", "place", "title", "url"]);
 });
 
 test("인증이 필요한 요청의 401 → onUnauthorized는 한 번만, 호출부는 결과를 받지 않는다", async () => {

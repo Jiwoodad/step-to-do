@@ -8,11 +8,12 @@
 //   - 이메일 인증코드는 메일을 보내지 않고 localStorage에 둔다. 화면의 "Mock 메일함"으로 확인한다.
 //   - 데이터는 이 브라우저의 localStorage에 그대로 남으므로 실제 비밀번호를 넣지 말 것.
 import { isValidYmd, todayKST } from "./date.js";
+import { isHttpUrl, PLACE_MAX, URL_MAX } from "./links.js";
 
 const STORAGE_KEY = "steptodo:mock-db:v2";
 const LEGACY_STORAGE_KEY = "steptodo:mock-db:v1"; // 로그인 기능 전의 Mock 데이터 (사용자 구분 없음)
 const OPERATIONS = ["emailSend", "emailVerify", "signup", "login", "me", "list", "get", "create", "update", "toggle", "delete"];
-const CREATE_FIELDS = ["title", "description", "due_date"];
+const CREATE_FIELDS = ["title", "description", "due_date", "url", "place"];
 const CODE_PATTERN = /^\d{6}$/;
 const MAX_CODE_ATTEMPTS = 5;
 const STATUS_VALUES = ["all", "active", "completed"];
@@ -51,12 +52,12 @@ function sampleTodos(email) {
   const today = todayKST();
   if (email === MOCK_TEST_USERS[1].email) {
     return [
-      { title: "bob: 장보기 목록 정리", description: "우유, 계란", due_date: today },
+      { title: "bob: 장보기 목록 정리", description: "우유, 계란", due_date: today, place: "망원시장" },
       { title: "bob: 운동 30분", description: null, due_date: addDays(today, 2) },
     ];
   }
   return [
-    { title: "FastAPI 공식 튜토리얼 읽기", description: "Path·Query 파라미터와 Pydantic 모델 부분까지.", due_date: addDays(today, -2) },
+    { title: "FastAPI 공식 튜토리얼 읽기", description: "Path·Query 파라미터와 Pydantic 모델 부분까지.", due_date: addDays(today, -2), url: "https://fastapi.tiangolo.com/tutorial/" },
     { title: "MySQL 컨테이너 띄워보기", description: null, due_date: today },
     { title: "Alembic 첫 마이그레이션 만들기", description: "todos 테이블 생성", due_date: addDays(today, 5) },
     { title: "pytest로 할 일 생성 테스트 작성", description: null, due_date: null },
@@ -73,6 +74,8 @@ function pushTodo(db, ownerId, sample) {
     description: sample.description ?? null,
     is_completed: Boolean(sample.done),
     due_date: sample.due_date ?? null,
+    url: sample.url ?? null,
+    place: sample.place ?? null,
     created_at: time,
     updated_at: time,
     completed_at: sample.done ? time : null,
@@ -235,7 +238,8 @@ function unauthorized(detail) {
 
 const publicUser = ({ id, email, name, created_at }) => ({ id, email, name, created_at });
 // 소유자 ID는 응답에 내보내지 않는다. (API.md: 소유자는 서버가 토큰으로 정한다)
-const publicTodo = ({ owner_id, ...todo }) => todo;
+// 링크·장소가 생기기 전에 저장된 Mock 할 일에는 두 필드가 없으므로 null로 채운다.
+const publicTodo = ({ owner_id, ...todo }) => ({ url: null, place: null, ...todo });
 
 // ---------- 인증 ----------
 function validateEmailField(input) {
@@ -411,6 +415,24 @@ function validateTodoBody(input, { partial }) {
     values.due_date = null;
   }
 
+  // 링크·장소: 앞뒤 공백을 빼고, 비었으면 null
+  const optionalText = (field, label, max) => {
+    if (!(field in input)) {
+      if (!partial) values[field] = null;
+      return;
+    }
+    const value = input[field];
+    if (value === null) values[field] = null;
+    else if (typeof value !== "string") err(field, `${label}은(는) 문자열이어야 합니다.`, "string_type", value);
+    else if (charCount(value.trim()) > max) err(field, `${label}은(는) ${max}자 이하여야 합니다.`, "string_too_long", value);
+    else values[field] = value.trim() || null;
+  };
+  optionalText("url", "링크", URL_MAX);
+  optionalText("place", "장소", PLACE_MAX);
+  if (values.url && !isHttpUrl(values.url)) {
+    err("url", "http:// 또는 https://로 시작하는 올바른 주소를 입력해 주세요.", "url_parsing", input.url);
+  }
+
   if (partial && "is_completed" in input) {
     if (typeof input.is_completed !== "boolean") {
       err("is_completed", "완료 여부는 true 또는 false여야 합니다.", "bool_type", input.is_completed);
@@ -490,6 +512,8 @@ function createTodo(db, user, body) {
     description: values.description,
     is_completed: false,
     due_date: values.due_date,
+    url: values.url,
+    place: values.place,
     created_at: time,
     updated_at: time,
     completed_at: null,

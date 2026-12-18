@@ -78,10 +78,12 @@ export async function idle(page) {
     !document.querySelector("form[data-busy]"));
 }
 
-export async function addTodo(page, title, { due, description } = {}) {
+export async function addTodo(page, title, { due, description, url, place } = {}) {
   await page.fill("#create-title", title);
   if (description !== undefined) await page.fill("#create-description", description);
   if (due !== undefined) await page.fill("#create-due", due);
+  if (url !== undefined) await page.fill("#create-url", url);
+  if (place !== undefined) await page.fill("#create-place", place);
   await page.click('#create-form button[type="submit"]');
   await idle(page);
 }

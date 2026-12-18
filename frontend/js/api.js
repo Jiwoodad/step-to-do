@@ -7,6 +7,8 @@ export const FIELD_LABELS = {
   title: "제목",
   description: "설명",
   due_date: "마감일",
+  url: "링크",
+  place: "장소",
   is_completed: "완료 여부",
   email: "이메일",
   username: "이메일", // OAuth2 로그인 form의 username = 이메일
@@ -239,8 +241,8 @@ export function createApi({ apiBaseUrl = "/api", useMock = false, session, onUna
     listTodos: ({ status, sort, page, size }) =>
       request("GET", "/todos", { query: { status, sort, page, size }, expect: isTodoPage, expected: PAGE_SHAPE }),
     getTodo: (id) => request("GET", todoPath(id), { expect: isTodo, expected: TODO_SHAPE }),
-    createTodo: ({ title, description, due_date }) =>
-      request("POST", "/todos", { body: { title, description, due_date }, expect: isTodo, expected: TODO_SHAPE }),
+    createTodo: ({ title, description, due_date, url, place }) =>
+      request("POST", "/todos", { body: { title, description, due_date, url, place }, expect: isTodo, expected: TODO_SHAPE }),
     updateTodo: (id, changes) =>
       request("PATCH", todoPath(id), { body: changes, expect: isTodo, expected: TODO_SHAPE }),
     setCompleted: (id, isCompleted) =>

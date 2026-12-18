@@ -126,6 +126,19 @@
           <p class="field-error" data-error-for="description" hidden></p>
         </div>
 
+        <div class="field-pair">
+          <div class="field">
+            <label for="create-url">링크 <span class="optional">선택</span></label>
+            <input id="create-url" name="url" type="url" inputmode="url" autocomplete="off" spellcheck="false" placeholder="https://">
+            <p class="field-error" data-error-for="url" hidden></p>
+          </div>
+          <div class="field">
+            <label for="create-place">장소 <span class="optional">선택</span></label>
+            <input id="create-place" name="place" type="text" autocomplete="off" placeholder="예: 강남역 2번 출구">
+            <p class="field-error" data-error-for="place" hidden></p>
+          </div>
+        </div>
+
         <div class="form-bottom">
           <div class="field field-date">
             <label for="create-due">마감일 <span class="optional">선택</span></label>
@@ -202,6 +215,17 @@
       <div id="detail-badges" class="detail-badges"></div>
       <p id="detail-description" class="detail-description"></p>
       <dl class="detail-meta">
+        <div id="detail-url-row" class="detail-wide" hidden>
+          <dt>링크</dt>
+          <dd><a id="detail-url" class="detail-link" target="_blank" rel="noopener noreferrer"></a></dd>
+        </div>
+        <div id="detail-place-row" class="detail-wide" hidden>
+          <dt>장소</dt>
+          <dd class="detail-place">
+            <span id="detail-place"></span>
+            <a id="detail-place-map" class="detail-link" target="_blank" rel="noopener noreferrer">카카오맵에서 열기</a>
+          </dd>
+        </div>
         <div><dt>마감일</dt><dd id="detail-due"></dd></div>
         <div><dt>만든 시각</dt><dd id="detail-created"></dd></div>
         <div><dt>수정 시각</dt><dd id="detail-updated"></dd></div>
@@ -236,6 +260,18 @@
         </div>
         <textarea id="edit-description" name="description" rows="5"></textarea>
         <p class="field-error" data-error-for="description" hidden></p>
+      </div>
+      <div class="field-pair">
+        <div class="field">
+          <label for="edit-url">링크 <span class="optional">선택</span></label>
+          <input id="edit-url" name="url" type="url" inputmode="url" autocomplete="off" spellcheck="false" placeholder="https://">
+          <p class="field-error" data-error-for="url" hidden></p>
+        </div>
+        <div class="field">
+          <label for="edit-place">장소 <span class="optional">선택</span></label>
+          <input id="edit-place" name="place" type="text" autocomplete="off" placeholder="예: 강남역 2번 출구">
+          <p class="field-error" data-error-for="place" hidden></p>
+        </div>
       </div>
       <div class="field field-date">
         <label for="edit-due">마감일 <span class="optional">선택</span></label>

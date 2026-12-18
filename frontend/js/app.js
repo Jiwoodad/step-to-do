@@ -2,6 +2,7 @@ import { ApiError, createApi } from "./api.js";
 import { configureMock, expireMockSessions, getMockEmailCode, MOCK_TEST_USERS, removeMockTodo, resetMockData } from "./mock-api.js";
 import { createSession } from "./session.js";
 import { dueInfo, formatDate, formatDateTime, isOverdue, isValidYmd, todayKST } from "./date.js";
+import { isHttpUrl, mapSearchUrl, normalizeUrlInput, PLACE_MAX, URL_MAX, urlHost } from "./links.js";
 import {
   charCount, clearToasts, el, errorMessage, isFormBusy, resetForm, scrubSecret, setAriaDisabled, setFormBusy,
   setupForm, showFieldErrors, showFormError, showModal, toast, updateCounters,
@@ -130,6 +131,11 @@ const els = {
   detailTitle: $("#detail-title"),
   detailBadges: $("#detail-badges"),
   detailDescription: $("#detail-description"),
+  detailUrlRow: $("#detail-url-row"),
+  detailUrl: $("#detail-url"),
+  detailPlaceRow: $("#detail-place-row"),
+  detailPlace: $("#detail-place"),
+  detailPlaceMap: $("#detail-place-map"),
   detailDue: $("#detail-due"),
   detailCreated: $("#detail-created"),
   detailUpdated: $("#detail-updated"),
@@ -545,6 +551,8 @@ function readTodoForm(form) {
     title: form.elements.title.value.trim(),
     description: description.trim() === "" ? null : description,
     due_date: form.elements.due_date.value || null,
+    url: normalizeUrlInput(form.elements.url.value),
+    place: form.elements.place.value.trim() || null,
   };
 }
 
@@ -560,6 +568,14 @@ function validateTodoForm(form, data) {
   if (descriptionLength > DESCRIPTION_MAX) {
     errors.description = [`설명은 ${DESCRIPTION_MAX.toLocaleString()}자 이하로 입력해 주세요. (지금 ${descriptionLength.toLocaleString()}자)`];
   }
+
+  if (data.url && !isHttpUrl(data.url)) {
+    errors.url = ["올바른 주소를 입력해 주세요. (http:// 또는 https://로 시작)"];
+  } else if (data.url && charCount(data.url) > URL_MAX) {
+    errors.url = [`링크는 ${URL_MAX.toLocaleString()}자 이하로 입력해 주세요.`];
+  }
+  const placeLength = data.place ? charCount(data.place) : 0;
+  if (placeLength > PLACE_MAX) errors.place = [`장소는 ${PLACE_MAX}자 이하로 입력해 주세요. (지금 ${placeLength}자)`];
 
   // 날짜를 일부만 입력하면 브라우저가 값을 비우고 badInput으로 알려준다. 과거 날짜는 허용한다.
   const dueInput = form.elements.due_date;
@@ -776,7 +792,13 @@ function renderItem(todo, today) {
       { type: "button", className: "todo-main", onClick: () => openDetail(todo) },
       el("span", { className: "todo-title" }, todo.title),
       firstLine && el("span", { className: "todo-snippet" }, firstLine),
-      due && el("span", { className: "todo-meta" }, el("span", { className: `badge badge-${due.tone}` }, due.label)),
+      (due || todo.url || todo.place) && el(
+        "span",
+        { className: "todo-meta" },
+        due && el("span", { className: `badge badge-${due.tone}` }, due.label),
+        todo.place && renderExtra("📍", "장소", todo.place),
+        todo.url && renderExtra("🔗", "링크", urlHost(todo.url)),
+      ),
     ),
     el("button", {
       type: "button",
@@ -786,6 +808,17 @@ function renderItem(todo, today) {
       "aria-disabled": busy ? "true" : null,
       onClick: () => deleteFlow(todo),
     }, el("span", { "aria-hidden": "true" }, "🗑")),
+  );
+}
+
+/** 목록의 장소·링크 표시. 항목 전체가 상세를 여는 버튼이라 여기서는 글자만 보여주고, 실제 링크는 상세 창에 둔다. */
+function renderExtra(icon, label, text) {
+  return el(
+    "span",
+    { className: "todo-extra" },
+    el("span", { "aria-hidden": "true" }, `${icon} `),
+    el("span", { className: "visually-hidden" }, `${label} `),
+    text,
   );
 }
 
@@ -997,6 +1030,15 @@ function renderDetail() {
 
   els.detailDescription.textContent = todo.description || "설명이 없어요.";
   els.detailDescription.classList.toggle("is-empty", !todo.description);
+  els.detailUrlRow.hidden = !todo.url;
+  els.detailUrl.textContent = todo.url ?? "";
+  // 서버가 다른 형식의 주소를 주더라도 http(s)가 아니면 누를 수 없는 글자로만 보여준다.
+  if (isHttpUrl(todo.url)) els.detailUrl.href = todo.url;
+  else els.detailUrl.removeAttribute("href");
+  els.detailPlaceRow.hidden = !todo.place;
+  els.detailPlace.textContent = todo.place ?? "";
+  if (todo.place) els.detailPlaceMap.href = mapSearchUrl(todo.place);
+  else els.detailPlaceMap.removeAttribute("href");
   els.detailDue.textContent = todo.due_date ? formatDate(todo.due_date) : "없음";
   els.detailCreated.textContent = formatDateTime(todo.created_at);
   els.detailUpdated.textContent = formatDateTime(todo.updated_at);
@@ -1014,6 +1056,8 @@ function showEditForm() {
   form.elements.title.value = todo.title;
   form.elements.description.value = todo.description ?? "";
   form.elements.due_date.value = todo.due_date ?? "";
+  form.elements.url.value = todo.url ?? "";
+  form.elements.place.value = todo.place ?? "";
   showFieldErrors(form, {}, { focus: false });
   updateCounters(form);
   showDetailPanel("edit");

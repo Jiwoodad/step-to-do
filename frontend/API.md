@@ -9,7 +9,7 @@
 - 기본 경로: `/api` (`config.js`의 `apiBaseUrl`) · 본문 형식: JSON (`Content-Type: application/json`)
 - 이 문서의 내용은 모두 합의됐다. 결정 목록은 §13, 이메일 인증 세부 값은 §14에 있다.
 
-이번 범위에 넣지 않은 것: refresh token, 서버 쪽 토큰 폐기(로그아웃 API), 비밀번호 재설정, 소셜 로그인.
+이번 범위에 넣지 않은 것: refresh token, 서버 쪽 토큰 폐기(로그아웃 API), 비밀번호 재설정, 소셜 로그인, 파일 첨부, 링크 미리보기, 지도 임베드·장소 검색·좌표 저장.
 
 ## 1. 엔드포인트 요약
 
@@ -268,7 +268,7 @@ WWW-Authenticate: Bearer
 
 ## 4. 사용자별 할 일 규칙
 
-- **소유자는 서버가 토큰으로 정한다.** 할 일 생성 요청에 소유자 ID를 넣지 않는다. 화면은 `title`, `description`, `due_date`만 보낸다.
+- **소유자는 서버가 토큰으로 정한다.** 할 일 생성 요청에 소유자 ID를 넣지 않는다. 화면은 `title`, `description`, `due_date`, `url`, `place`만 보낸다.
 - **생성 본문에 `user_id`·`owner_id` 같은 필드가 오면 `422`로 거절한다.** Pydantic `model_config = ConfigDict(extra="forbid")`로 처리한다(`type: "extra_forbidden"`, `loc: ["body", "owner_id"]`). 화면은 이 필드를 보내지 않으므로 평소에는 볼 일이 없다.
 - 목록은 로그인한 사용자의 할 일만 준다. `total`도 그 사용자 기준이다.
 - 상세·수정·완료·삭제에서 **남의 할 일 id는 `403`, 없는 id는 `404`**를 준다. id로 찾은 뒤 주인을 확인하는 순서다.
@@ -294,6 +294,8 @@ WWW-Authenticate: Bearer
   "description": "Path·Query 파라미터까지",
   "is_completed": false,
   "due_date": "2026-11-04",
+  "url": "https://fastapi.tiangolo.com/tutorial/",
+  "place": "강남역 2번 출구",
   "created_at": "2026-10-30T02:00:00Z",
   "updated_at": "2026-10-30T02:00:00Z",
   "completed_at": null
@@ -307,6 +309,8 @@ WWW-Authenticate: Bearer
 | `description` | 문자열 \| `null` | 최대 2,000자. 비어 있으면 `null` |
 | `is_completed` | 불리언 | 필수. 생성 시 `false` |
 | `due_date` | `"YYYY-MM-DD"` \| `null` | 날짜만. 과거 날짜 허용 |
+| `url` | 문자열 \| `null` | 링크 1개. 앞뒤 공백 제거 후 최대 2,048자, **`http://`·`https://` 주소만**. 비어 있으면 `null` |
+| `place` | 문자열 \| `null` | 장소 이름. 앞뒤 공백 제거 후 최대 100자. 비어 있으면 `null` |
 | `created_at` · `updated_at` | ISO 8601 시각 | 서버가 기록. 내용이 바뀌거나 완료 상태가 바뀌면 `updated_at` 갱신 |
 | `completed_at` | ISO 8601 시각 \| `null` | 완료로 바꾸면 기록, 완료 취소하면 `null` |
 | `is_overdue` | 불리언 (선택) | 보내면 화면이 그대로 쓰고, 없으면 화면이 계산한다 |
@@ -320,12 +324,51 @@ WWW-Authenticate: Bearer
 | 앞뒤에 공백이 붙은 100자 | 100자 | 100 | 허용 |
 | 101자 | — | 101 | `422` |
 
-- 길이는 **문자 수**(Python `len()`, 유니코드 코드 포인트)로 센다. 화면도 같은 방식으로 센다(이모지 1개 = 1자). 설명 2,000자, 이메일 254자, 비밀번호 8~64자, 이름 20자도 같은 기준이다.
+- 길이는 **문자 수**(Python `len()`, 유니코드 코드 포인트)로 센다. 화면도 같은 방식으로 센다(이모지 1개 = 1자). 설명 2,000자, 링크 2,048자, 장소 100자, 이메일 254자, 비밀번호 8~64자, 이름 20자도 같은 기준이다.
 - 공백은 Python `str.strip()`이 지우는 문자 기준이다. 화면의 `String.prototype.trim()`과 사실상 같다.
 - Pydantic v2 예: `Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]`. 공백을 먼저 지우고 길이를 검사한다.
 - 화면은 성공 응답이 `id`, `title`(문자열), `is_completed`(불리언)를 갖췄는지 확인한다. 빠지면 "서버 응답 형식이 예상과 다릅니다"를 띄우고 콘솔에 실제 응답을 찍는다.
 - **시각에는 시간대를 붙인다** (`Z` 또는 `+09:00`). 시간대가 없으면 화면은 **UTC로 간주**한다. MySQL `DATETIME`은 시간대를 저장하지 않으므로, UTC로 저장하고 응답할 때 `Z`를 붙이는 방식을 권장한다.
 - **기한 초과**: `due_date < 오늘(한국 시간)`이면서 미완료. 오늘이 마감이면 초과가 아니다. 서버에서 `is_overdue`를 계산한다면 같은 기준(Asia/Seoul)을 쓴다.
+
+### 링크(`url`)와 장소(`place`)
+
+- 둘 다 선택이고 할 일 하나에 하나씩 둔다. 서버는 **문자열만 저장한다.** 링크에 접속하거나 지도 API를 부르지 않는다.
+- **링크**: `javascript:` 같은 주소가 저장되지 않게 서버가 `http`·`https`인지 검사하고, 아니면 `422`(`loc: ["body", "url"]`)를 준다. 화면은 `example.com`처럼 앞부분을 빼고 쓴 주소에 `https://`를 붙여 보내고, 상세 창에서 새 탭으로 여는 링크로 보여준다. 서버가 다른 형식의 값을 주면 누를 수 없는 글자로만 보여준다.
+- **장소**: 이름만 저장한다. 화면이 이 이름으로 카카오맵 검색 주소(`https://map.kakao.com/link/search/{장소}`)를 만들어 "카카오맵에서 열기" 링크를 보여준다. API 키와 좌표가 필요 없다.
+- 목록에는 장소 이름과 링크의 도메인만 짧게 보여준다. 그래서 목록 응답의 `items`에도 두 필드를 넣는다.
+- 필터·정렬에는 쓰지 않는다.
+
+Pydantic v2 예:
+
+```python
+from typing import Annotated
+from pydantic import AfterValidator, BeforeValidator, HttpUrl, StringConstraints, TypeAdapter
+from pydantic_core import PydanticCustomError
+
+_http_url = TypeAdapter(HttpUrl)
+
+def blank_to_none(value):
+    return None if isinstance(value, str) and not value.strip() else value
+
+def check_http_url(value: str) -> str:
+    try:
+        if not value.lower().startswith(("http://", "https://")):
+            raise ValueError
+        _http_url.validate_python(value)
+    except ValueError:
+        raise PydanticCustomError("url_parsing", "http:// 또는 https://로 시작하는 올바른 주소를 입력해 주세요.")
+    return value
+
+TodoUrl = Annotated[str, StringConstraints(strip_whitespace=True, max_length=2048), AfterValidator(check_http_url)]
+TodoPlace = Annotated[str, StringConstraints(strip_whitespace=True, max_length=100)]
+
+# 요청 스키마의 필드
+url: Annotated[TodoUrl | None, BeforeValidator(blank_to_none)] = None
+place: Annotated[TodoPlace | None, BeforeValidator(blank_to_none)] = None
+```
+
+> 필드 형식을 `HttpUrl`로 바로 쓰면 한글 주소가 `%EC…`로 바뀌어 2,048자를 넘을 수 있다. 위 예는 검사만 하고 입력한 문자열을 그대로 저장한다.
 
 ## 6. 목록 조회
 
@@ -367,16 +410,16 @@ WWW-Authenticate: Bearer
 **추가** `POST /api/todos` → `201`
 
 ```json
-{ "title": "할 일", "description": null, "due_date": "2026-11-04" }
+{ "title": "할 일", "description": null, "due_date": "2026-11-04", "url": null, "place": "강남역 2번 출구" }
 ```
 
-화면은 세 필드를 항상 보낸다. 비어 있는 값은 `null`로 보낸다. 소유자 ID는 보내지 않고, 이 세 필드 외의 값이 오면 서버는 `422`로 거절한다(§4).
+화면은 다섯 필드를 항상 보낸다. 비어 있는 값은 `null`로 보낸다. 소유자 ID는 보내지 않고, 이 다섯 필드 외의 값이 오면 서버는 `422`로 거절한다(§4).
 제목은 앞뒤 공백을 빼서 보내지만, 서버도 [제목 길이 기준](#5-할-일todo-형식)대로 앞뒤 공백을 빼고 검사해야 한다.
 
 **수정** `PATCH /api/todos/{id}` → `200` (바뀐 Todo 전체)
 
-- 부분 수정: 보낸 필드만 바꾼다. 화면의 수정 창은 `title`, `description`, `due_date` 세 필드를 모두 보낸다.
-- `description`, `due_date`에 `null`을 보내면 비운다. "마감일 지우기"가 이 방식이다.
+- 부분 수정: 보낸 필드만 바꾼다. 화면의 수정 창은 `title`, `description`, `due_date`, `url`, `place` 다섯 필드를 모두 보낸다.
+- `description`, `due_date`, `url`, `place`에 `null`을 보내면 비운다. "마감일 지우기"가 이 방식이다.
 - `title`에 `null`이나 공백만 보내면 `422`.
 - 완료한 할 일도 수정할 수 있어야 한다. 수정해도 `is_completed`와 `completed_at`은 그대로 둔다.
 
@@ -419,7 +462,7 @@ FastAPI 기본 형식을 그대로 쓰면 된다.
 }
 ```
 
-- 필드 이름은 `title`, `description`, `due_date`, `is_completed`, `email`, `password`, `name`, `code`를 그대로 쓴다. 이 이름이 화면의 입력칸과 연결된다. 로그인의 `username`은 이메일 칸에 연결한다.
+- 필드 이름은 `title`, `description`, `due_date`, `url`, `place`, `is_completed`, `email`, `password`, `name`, `code`를 그대로 쓴다. 이 이름이 화면의 입력칸과 연결된다. 로그인의 `username`은 이메일 칸에 연결한다.
 - `msg`는 그대로 화면에 보인다. 한국어로 보이게 하려면 서버에서 `msg`만 바꾸면 된다. 화면은 `input`을 쓰지 않는다. 그래도 `msg`에 비밀번호가 들어 있으면 `•••`로 가린다.
 - 직접 만든 형식 `{"detail": {"message": "..."}}`, `{"message": "..."}`도 읽는다.
 
@@ -511,6 +554,8 @@ curl -s "$API/todos" -H "$A" | python3 -m json.tool                   # { items,
 curl -s -X POST "$API/todos" -H "$A" -H "$J" -d '{"title":"  연동 확인  ","description":null,"due_date":null}'  # 201, title "연동 확인"
 curl -s -X POST "$API/todos" -H "$A" -H "$J" -d '{"title":"주인 지정","user_id":999}'  # 422, type extra_forbidden
 curl -s -X POST "$API/todos" -H "$A" -H "$J" -d '{"title":"   "}'     # 422, loc ["body","title"]
+curl -s -X POST "$API/todos" -H "$A" -H "$J" -d '{"title":"약속","url":"https://example.com","place":" 강남역 "}'  # 201, place "강남역"
+curl -s -X POST "$API/todos" -H "$A" -H "$J" -d '{"title":"약속","url":"javascript:alert(1)"}'  # 422, loc ["body","url"]
 curl -s -X PATCH "$API/todos/1" -H "$A" -H "$J" -d '{"is_completed":true}'   # completed_at 채워짐
 curl -s -X PATCH "$API/todos/1" -H "$A" -H "$J" -d '{"due_date":null}'       # 마감일 비우기
 curl -s "$API/todos?sort=due_date&size=100" -H "$A"                    # 날짜 없는 항목이 맨 뒤
@@ -547,6 +592,8 @@ curl -s -i -X OPTIONS "$API/todos" -H 'Origin: http://localhost:5500' \
 | 12 | 토큰 저장 방식 | sessionStorage + Bearer 헤더 |
 | 13 | 로그인 시도 제한 | 첫 버전 없음 |
 | 14 | 사용자 이름 | **`name` 필수**, 앞뒤 공백 제거 후 1~20자. 가입 요청·가입 응답·`/me` 응답에 포함. 화면 상단에 "OO님"으로 표시 (2026-11-14 추가) |
+| 15 | 할 일의 링크 | **`url` 선택**, 1개. `http`·`https`만, 최대 2,048자. 미리보기 없음 (2026-12-17 추가) |
+| 16 | 할 일의 장소 | **`place` 선택**, 이름만 저장, 최대 100자. 화면이 카카오맵 검색 링크를 만든다. 지도 임베드·좌표 없음 (2026-12-17 추가) |
 
 ## 14. 이메일 인증 세부 합의
 

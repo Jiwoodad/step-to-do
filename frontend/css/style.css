@@ -290,6 +290,7 @@ textarea {
 input[type="text"],
 input[type="email"],
 input[type="password"],
+input[type="url"],
 input[type="date"],
 textarea,
 select {
@@ -325,6 +326,13 @@ a:focus-visible {
   margin: 0;
   font-size: 13px;
   color: var(--danger);
+}
+
+.field-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 12px;
 }
 
 .form-bottom {
@@ -632,8 +640,20 @@ input[readonly] {
 
 .todo-meta {
   display: flex;
-  gap: 6px;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  min-width: 0;
   margin-top: 2px;
+}
+
+.todo-extra {
+  max-width: min(220px, 100%);
+  font-size: 12px;
+  color: var(--text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .todo-item.is-completed .todo-title {
@@ -816,6 +836,26 @@ input[readonly] {
   font-size: 14px;
 }
 
+.detail-wide {
+  grid-column: 1 / -1;
+  min-width: 0;
+}
+
+.detail-wide dd {
+  overflow-wrap: anywhere;
+}
+
+.detail-place {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+}
+
+.detail-link {
+  border-radius: 4px;
+  color: var(--primary);
+}
+
 .dialog-actions {
   display: flex;
   justify-content: space-between;
@@ -921,6 +961,11 @@ input[readonly] {
 
   .toolbar-selects select {
     width: 100%;
+  }
+
+  .field-pair {
+    grid-template-columns: 1fr;
+    gap: 14px;
   }
 
   .form-bottom {
