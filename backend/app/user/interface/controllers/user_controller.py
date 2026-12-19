@@ -76,12 +76,11 @@ def update_user(
     return user
 
 
-@router.get("", response_model=GetUserResponse)
+@router.get("", response_model=GetUserResponse, dependencies=[Depends(get_admin_user)])
 @inject
 def get_users(
     page: int = 1,
     items_per_page: int = 10,
-    current_user: CurrentUser = Depends(get_admin_user),
     user_service: UserService = Depends(Provide[Container.user_service]),
 ):
 

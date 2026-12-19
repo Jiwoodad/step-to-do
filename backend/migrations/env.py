@@ -11,6 +11,12 @@ import database_models
 # access to the values within the .ini file in use.
 config = context.config
 
+# 접속 정보는 앱과 같은 곳(.env → database.py)에서 가져온다. alembic.ini에는 적지 않는다.
+# ini 형식은 %를 특수 문자로 읽으므로, 비밀번호에 %가 있어도 되도록 %%로 바꿔 넣는다.
+config.set_main_option(
+    "sqlalchemy.url", database.SQLALCHEMY_DATABASE_URL.replace("%", "%%")
+)
+
 # Interpret the config file for Python logging.
 # This line sets up loggers basically.
 if config.config_file_name is not None:

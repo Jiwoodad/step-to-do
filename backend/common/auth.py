@@ -48,12 +48,13 @@ class CurrentUser:
         return f"{self.id}({self.role})"
 
 
+# 일반 기능용. 관리자도 일반 사용자와 같은 기능을 쓴다. 관리자 전용 기능은 get_admin_user를 쓴다
 def get_current_user(token: Annotated[str, Depends(oauth2_scheme)]):
     payload = decode_access_token(token)
 
     user_id = payload.get("user_id")
     role = payload.get("role")
-    if not user_id or not role or role != Role.USER:
+    if not user_id or role not in (Role.USER, Role.ADMIN):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN)
 
     return CurrentUser(user_id, Role(role))
