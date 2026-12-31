@@ -10,7 +10,13 @@ class Settings(BaseSettings):
 
     database_username: str
     database_password: str
+    verification_secret: str
     jwt_secret: str
+    smtp_password: str
+    smtp_email: str
+    redis_host: str
+    redis_port: int
+    redis_password: str
 
 
 @lru_cache

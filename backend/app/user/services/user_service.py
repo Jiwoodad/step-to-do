@@ -1,12 +1,13 @@
 from collections.abc import Callable
 from typing import Annotated
 
-from fastapi import HTTPException, Depends, status
+from fastapi import HTTPException, status
 from app.user.domain.model import User
 from app.user.domain.repository.user_repo import IUserRepository
+from app.user.domain.repository.verification_repo import IVerificationRepository
 
 from app.utils.crypto import Crypto
-from common.auth import create_access_token, Role
+from common.auth import create_access_token
 
 
 class UserService:
@@ -15,10 +16,12 @@ class UserService:
         hash_password: Callable[[str], str],
         user_repo: IUserRepository,
         crypto: Crypto,
+        verification_repo: IVerificationRepository,
     ) -> None:
         self.user_repo = user_repo
         self.hash_password = hash_password
         self.crypto = crypto
+        self.verification_repo = verification_repo
 
     def create_user(self, email: str, password: str, name: str) -> User:
         _user = None
@@ -30,9 +33,18 @@ class UserService:
         if _user:
             raise HTTPException(status_code=422)
 
+        # 가입 전에 이메일 인증을 끝내야 한다 (API.md §2.2)
+        if not self.verification_repo.is_verified(email):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="이메일 인증이 필요합니다.",
+            )
+
         password_hash = self.hash_password(password)
         user = User(email=email, password=password_hash, name=name)
         self.user_repo.save(user)
+        self.verification_repo.delete_verified(email)
+
         return user
 
     def update_user(

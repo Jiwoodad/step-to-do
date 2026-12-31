@@ -1,6 +1,7 @@
 from dataclasses import dataclass
 from fastapi.security import OAuth2PasswordBearer
 from typing import Annotated
+import secrets
 
 from datetime import datetime, timedelta, timezone
 from fastapi import Depends, HTTPException, status
@@ -69,3 +70,8 @@ def get_admin_user(token: Annotated[str, Depends(oauth2_scheme)]):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN)
 
     return CurrentUser(user_id, Role(role))
+
+
+def generate_verification_code():
+    code = f"{secrets.randbelow(1_000_000):06d}"
+    return code
