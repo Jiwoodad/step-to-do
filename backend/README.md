@@ -70,7 +70,7 @@ uv run fastapi dev main.py   # http://127.0.0.1:8000, API 문서는 /docs
 
 - 이메일 인증(인증코드) 후 이메일·비밀번호·이름으로 회원가입하기
 - 로그인하기 (OAuth2 Password form, JWT 발급)
-- 현재 로그인한 사용자 확인하기 (`GET /api/me`)
+- 현재 로그인한 사용자 확인하기 (`GET /api/users/me`)
 - 인증이 없거나 만료되면 `401`로 응답하기
 - 본인의 할 일만 조회·수정·삭제하기
 

@@ -1,4 +1,5 @@
 from typing import Annotated
+from datetime import timezone
 from fastapi import APIRouter, Depends
 from fastapi.security import OAuth2PasswordRequestForm
 from pydantic import AfterValidator, BaseModel, StringConstraints, EmailStr, Field
@@ -11,7 +12,7 @@ from app.utils.crypto import Crypto
 from containers import Container
 from common.auth import CurrentUser, get_current_user, get_admin_user
 
-router = APIRouter(prefix="/users")
+router = APIRouter(prefix="/api/users")
 
 
 class CreateUserBody(BaseModel):
@@ -35,11 +36,16 @@ class UpdateUserBody(BaseModel):
     password: str | None = Field(default=None, min_length=8, max_length=64)
 
 
+UtcDatetime = Annotated[
+    datetime, AfterValidator(lambda v: v.replace(tzinfo=timezone.utc))
+]
+
+
 class UserResponse(BaseModel):
     id: int
     name: str
     email: str
-    created_at: datetime
+    created_at: UtcDatetime
 
 
 class GetUserResponse(BaseModel):
@@ -109,4 +115,13 @@ def login(
         email=form_data.username, password=form_data.password
     )
 
-    return {"access_token": access_token, "token_type": "bearer"}
+    return {"access_token": access_token, "token_type": "bearer", "expires_in": 3600}
+
+
+@router.get("/me", response_model=UserResponse)
+@inject
+def get_me(
+    current_user: Annotated[CurrentUser, Depends(get_current_user)],
+    user_service: UserService = Depends(Provide[Container.user_service]),
+):
+    return user_service.get_me(current_user.id)

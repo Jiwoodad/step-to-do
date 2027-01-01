@@ -232,9 +232,9 @@ test("실제 서버 경로(fetch)의 요청 형식: 로그인 form 전송, Beare
     requests.push({ path, method: request.method(), headers: request.headers(), body: request.postData() });
     if (path === "/api/auth/email-verification/send") return json(route, 200, { expires_in: 300, resend_after: 60 });
     if (path === "/api/auth/email-verification/verify") return json(route, 200, { verified: true, expires_in: 1800 });
-    if (path === "/api/auth/signup") return json(route, 201, { id: 7, email: "stub@example.com", created_at: "2026-10-31T00:00:00Z" });
-    if (path === "/api/auth/login") return json(route, 200, { access_token: "stub-jwt", token_type: "bearer", expires_in: 3600 });
-    if (path === "/api/me") return json(route, 200, { id: 7, email: "stub@example.com", created_at: "2026-10-31T00:00:00Z" });
+    if (path === "/api/users") return json(route, 201, { id: 7, email: "stub@example.com", created_at: "2026-10-31T00:00:00Z" });
+    if (path === "/api/users/login") return json(route, 200, { access_token: "stub-jwt", token_type: "bearer", expires_in: 3600 });
+    if (path === "/api/users/me") return json(route, 200, { id: 7, email: "stub@example.com", created_at: "2026-10-31T00:00:00Z" });
     return json(route, 200, { items: [], total: 0, page: 1, size: 10 });
   });
   await page.goto(`${server.origin}/`);
@@ -255,7 +255,7 @@ test("실제 서버 경로(fetch)의 요청 형식: 로그인 form 전송, Beare
   await page.fill("#signup-password-confirm", "p@ss w+rd&=1");
   await page.click('#signup-form button[type="submit"]');
   await page.waitForSelector("#login-form:not([hidden])");
-  assert.deepEqual(JSON.parse(find("/api/auth/signup").body), { email: "stub@example.com", password: "p@ss w+rd&=1", name: "스텁" });
+  assert.deepEqual(JSON.parse(find("/api/users").body), { email: "stub@example.com", password: "p@ss w+rd&=1", name: "스텁" });
   assert.deepEqual(JSON.parse(find("/api/auth/email-verification/verify").body), { email: "stub@example.com", code: "123456" });
 
   await page.fill("#login-password", "p@ss w+rd&=1");
@@ -263,11 +263,11 @@ test("실제 서버 경로(fetch)의 요청 형식: 로그인 form 전송, Beare
   await page.waitForSelector("#todo-view:not([hidden])");
   await page.waitForFunction(() => document.querySelector("#todo-list").getAttribute("aria-busy") === "false");
 
-  const loginRequest = find("/api/auth/login");
+  const loginRequest = find("/api/users/login");
   assert.equal(loginRequest.headers["content-type"], "application/x-www-form-urlencoded");
   assert.equal(loginRequest.headers.authorization, undefined);
   assert.deepEqual(Object.fromEntries(new URLSearchParams(loginRequest.body)), { grant_type: "password", username: "stub@example.com", password: "p@ss w+rd&=1" });
-  assert.equal(find("/api/me").headers.authorization, "Bearer stub-jwt");
+  assert.equal(find("/api/users/me").headers.authorization, "Bearer stub-jwt");
   assert.equal(find("/api/todos").headers.authorization, "Bearer stub-jwt");
   assert.ok(find("/api/todos").headers["x-request-id"]);
   assert.ok(!page.url().includes("stub-jwt"));
@@ -399,7 +399,7 @@ test("새로고침: 같은 탭은 로그인 유지, 새 탭(새 세션)은 다�
   assert.equal(await currentView(other), "auth");
   await other.close();
 
-  // /me 확인이 서버 오류로 실패하면 토큰을 지우지 않고 다시 시도할 수 있게 한다.
+  // /users/me 확인이 서버 오류로 실패하면 토큰을 지우지 않고 다시 시도할 수 있게 한다.
   await page.goto(`${server.origin}/?mock=1&mockDelay=40&mockFail=me&mockFailStatus=500`);
   await waitForView(page);
   assert.equal(await currentView(page), "boot");
@@ -409,7 +409,7 @@ test("새로고침: 같은 탭은 로그인 유지, 새 탭(새 세션)은 다�
   await page.click("#boot-retry");
   await page.waitForSelector("#todo-view:not([hidden])");
 
-  // 만료 시각이 지난 토큰은 /me를 부르지 않고 로그인 화면으로
+  // 만료 시각이 지난 토큰은 /users/me를 부르지 않고 로그인 화면으로
   await page.evaluate(() => {
     const stored = JSON.parse(sessionStorage.getItem("steptodo:session:v1"));
     sessionStorage.setItem("steptodo:session:v1", JSON.stringify({ ...stored, expiresAt: Date.now() - 1000 }));

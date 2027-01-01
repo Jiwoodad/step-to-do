@@ -230,11 +230,11 @@ export function createApi({ apiBaseUrl = "/api", useMock = false, session, onUna
     verifyEmailCode: ({ email, code }) =>
       request("POST", "/auth/email-verification/verify", { auth: false, body: { email, code }, expect: isCodeVerified, expected: CODE_VERIFIED_SHAPE }),
     signup: ({ email, password, name }) =>
-      request("POST", "/auth/signup", { auth: false, body: { email, password, name }, expect: isUser, expected: USER_SHAPE }),
+      request("POST", "/users", { auth: false, body: { email, password, name }, expect: isUser, expected: USER_SHAPE }),
     /** OAuth2 Password 방식: application/x-www-form-urlencoded로 username(=이메일)·password를 보낸다. */
     login: ({ email, password }) =>
-      request("POST", "/auth/login", { auth: false, form: { grant_type: "password", username: email, password }, expect: isTokenResponse, expected: TOKEN_SHAPE }),
-    me: () => request("GET", "/me", { expect: isUser, expected: USER_SHAPE }),
+      request("POST", "/users/login", { auth: false, form: { grant_type: "password", username: email, password }, expect: isTokenResponse, expected: TOKEN_SHAPE }),
+    me: () => request("GET", "/users/me", { expect: isUser, expected: USER_SHAPE }),
 
     // ---------- 할 일 (모두 로그인 필요. 소유자는 서버가 토큰으로 정한다) ----------
     /** @returns {{ items: Todo[], total: number, page: number, size: number }} */

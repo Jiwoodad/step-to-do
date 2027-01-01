@@ -7,7 +7,7 @@ from dependency_injector.wiring import inject, Provide
 from app.user.services.email_service import EmailService
 from containers import Container
 
-router = APIRouter(prefix="/auth/email-verification")
+router = APIRouter(prefix="/api/auth/email-verification")
 
 
 # 가입 요청과 같은 규칙. 소문자로 바꿔 저장·비교한다 (API.md §2.6)

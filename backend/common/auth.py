@@ -34,15 +34,18 @@ def decode_access_token(token: str):
     try:
         return jwt.decode(token, SECRET_KEY, algorithms=["HS256"])
     except JWTError:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED)
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            headers={"WWW-Authenticate": "Bearer"},
+        )
 
 
-oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/users/login")
+oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/users/login")
 
 
 @dataclass
 class CurrentUser:
-    id: str
+    id: int
     role: Role
 
     def __str__(self):
@@ -53,23 +56,32 @@ class CurrentUser:
 def get_current_user(token: Annotated[str, Depends(oauth2_scheme)]):
     payload = decode_access_token(token)
 
-    user_id = payload.get("user_id")
+    user_id = payload.get("sub")
     role = payload.get("role")
     if not user_id or role not in (Role.USER, Role.ADMIN):
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN)
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            headers={"WWW-Authenticate": "Bearer"},
+        )
 
-    return CurrentUser(user_id, Role(role))
+    return CurrentUser(int(user_id), Role(role))
 
 
 def get_admin_user(token: Annotated[str, Depends(oauth2_scheme)]):
     payload = decode_access_token(token)
 
-    user_id = payload.get("user_id")
+    user_id = payload.get("sub")
     role = payload.get("role")
-    if not user_id or not role or role != Role.ADMIN:
+
+    if not user_id or not role:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    if role != Role.ADMIN:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN)
 
-    return CurrentUser(user_id, Role(role))
+    return CurrentUser(int(user_id), Role(role))
 
 
 def generate_verification_code():

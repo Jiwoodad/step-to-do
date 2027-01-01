@@ -50,7 +50,7 @@ beforeEach(async () => {
 });
 
 describe("인증", () => {
-  test("회원가입 → 로그인 → /me", async () => {
+  test("회원가입 → 로그인 → /users/me", async () => {
     const { api, session } = client();
     const user = await verifiedSignup(api, "  New@Example.com ", "my password!", "  새 사용자  ");
     assert.equal(user.email, "new@example.com");
@@ -100,10 +100,10 @@ describe("인증", () => {
   });
 
   test("로그인은 OAuth2 form만 받는다: JSON 본문은 422(username·password 누락)", async () => {
-    const res = await mock.mockTransport({ method: "POST", path: "/auth/login", body: { email: ALICE.email, password: ALICE.password } });
+    const res = await mock.mockTransport({ method: "POST", path: "/users/login", body: { email: ALICE.email, password: ALICE.password } });
     assert.equal(res.status, 422);
     assert.deepEqual(res.body.detail.map((item) => item.loc), [["body", "username"], ["body", "password"]]);
-    const ok = await mock.mockTransport({ method: "POST", path: "/auth/login", form: { grant_type: "password", username: ALICE.email, password: ALICE.password } });
+    const ok = await mock.mockTransport({ method: "POST", path: "/users/login", form: { grant_type: "password", username: ALICE.email, password: ALICE.password } });
     assert.equal(ok.status, 200);
   });
 
@@ -119,7 +119,7 @@ describe("인증", () => {
   test("토큰 없이·모르는 토큰·만료된 토큰 → 401", async () => {
     const noHeader = await mock.mockTransport({ method: "GET", path: "/todos", headers: {} });
     assert.equal(noHeader.status, 401);
-    const unknown = await mock.mockTransport({ method: "GET", path: "/me", headers: { Authorization: "Bearer made-up" } });
+    const unknown = await mock.mockTransport({ method: "GET", path: "/users/me", headers: { Authorization: "Bearer made-up" } });
     assert.equal(unknown.status, 401);
 
     mock.configureMock({ tokenTtlSec: 0.05 });

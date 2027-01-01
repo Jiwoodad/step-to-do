@@ -162,7 +162,7 @@ function showView(name) {
 }
 
 // ---------- 세션 ----------
-/** 새로고침했을 때: 이 탭에 저장된 토큰이 있으면 /me로 확인해서 로그인을 복원한다. */
+/** 새로고침했을 때: 이 탭에 저장된 토큰이 있으면 /users/me로 확인해서 로그인을 복원한다. */
 async function boot() {
   if (booting) return; // "다시 시도" 연타 방지
   if (!session.hasToken()) return showAuth("login");

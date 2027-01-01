@@ -31,7 +31,10 @@ class UserService:
             if e.status_code != 422:
                 raise e
         if _user:
-            raise HTTPException(status_code=422)
+            raise HTTPException(
+                status_code=409,
+                detail="이미 가입된 이메일입니다.",
+            )
 
         # 가입 전에 이메일 인증을 끝내야 한다 (API.md §2.2)
         if not self.verification_repo.is_verified(email):
@@ -69,12 +72,38 @@ class UserService:
         return self.user_repo.delete(user_id)
 
     def login(self, email: str, password: str):
-        user = self.user_repo.find_by_email(email)
+        try:
+            user = self.user_repo.find_by_email(email.strip().lower())
+        except HTTPException as e:
+            if e.status_code != 422:
+                raise e
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                headers={"WWW-Authenticate": "Bearer"},
+                detail="이메일 또는 비밀번호가 올바르지 않습니다.",
+            )
 
         if not self.crypto.verify(password, user.password):
-            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED)
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                headers={"WWW-Authenticate": "Bearer"},
+                detail="이메일 또는 비밀번호가 올바르지 않습니다.",
+            )
 
         # DB에 저장된 역할로 토큰을 만든다. 관리자는 ADMIN 토큰을 받는다
-        access_token = create_access_token(payload={"user_id": user.id}, role=user.role)
+        access_token = create_access_token(
+            payload={"sub": str(user.id)}, role=user.role
+        )
 
         return access_token
+
+    def get_me(self, user_id: int) -> User:
+        try:
+            return self.user_repo.find_by_id(user_id)
+        except HTTPException as e:
+            if e.status_code != 422:
+                raise e
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                headers={"WWW-Authenticate": "Bearer"},
+            )

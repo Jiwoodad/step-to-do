@@ -193,9 +193,9 @@ export function configureMock({ delayMs, fail, failStatus, tokenTtlSec, emailCod
 function operationOf(method, path, body) {
   if (path === "/auth/email-verification/send") return "emailSend";
   if (path === "/auth/email-verification/verify") return "emailVerify";
-  if (path === "/auth/signup") return "signup";
-  if (path === "/auth/login") return "login";
-  if (path === "/me") return "me";
+  if (path === "/users") return "signup";
+  if (path === "/users/login") return "login";
+  if (path === "/users/me") return "me";
   const withId = /^\/todos\/[^/]+\/?$/.test(path);
   if (method === "GET") return withId ? "get" : "list";
   if (method === "POST") return "create";
@@ -538,24 +538,24 @@ function updateTodo(db, todo, body) {
 
 async function route(method, path, query, body, headers, form) {
   // 해시는 DB를 읽기 전에 계산한다. (읽고 → 기다리고 → 저장하는 사이에 다른 요청의 변경을 덮어쓰지 않게)
-  const password = path === "/auth/login" ? form?.password : path === "/auth/signup" ? body?.password : null;
+  const password = path === "/users/login" ? form?.password : path === "/users" ? body?.password : null;
   const passwordHash = typeof password === "string" ? await hashPassword(password) : null;
   const db = await load();
   const publicRoutes = {
     "/auth/email-verification/send": () => sendEmailCode(db, body),
     "/auth/email-verification/verify": () => verifyEmailCode(db, body),
-    "/auth/signup": () => signup(db, body, passwordHash),
-    "/auth/login": () => login(db, form, passwordHash),
+    "/users": () => signup(db, body, passwordHash),
+    "/users/login": () => login(db, form, passwordHash),
   };
   if (publicRoutes[path]) return method === "POST" ? publicRoutes[path]() : { status: 405, body: { detail: "Method Not Allowed" } };
 
   const match = path.match(/^\/todos(?:\/([^/]+))?\/?$/);
-  if (path !== "/me" && !match) return { status: 404, body: { detail: "Not Found" } };
+  if (path !== "/users/me" && !match) return { status: 404, body: { detail: "Not Found" } };
 
   const { user, error } = authenticate(db, headers);
   if (error) return error;
 
-  if (path === "/me") return method === "GET" ? { status: 200, body: publicUser(user) } : { status: 405, body: { detail: "Method Not Allowed" } };
+  if (path === "/users/me") return method === "GET" ? { status: 200, body: publicUser(user) } : { status: 405, body: { detail: "Method Not Allowed" } };
 
   if (match[1] === undefined) {
     if (method === "GET") return listTodos(db, user, query);

@@ -17,7 +17,7 @@ from containers import Container
 from common.auth import CurrentUser, get_current_user
 from app.utils.todo_utils import blank_to_none, check_http_url, check_date_format
 
-router = APIRouter(prefix="/todos")
+router = APIRouter(prefix="/api/todos")
 
 
 # 길이 규칙은 API.md §5

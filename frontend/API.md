@@ -17,9 +17,9 @@
 |---|---|---|---|---|
 | 인증코드 발송 | `POST /api/auth/email-verification/send` | 없음 | `200` | 회원가입: "인증코드 받기" |
 | 인증코드 확인 | `POST /api/auth/email-verification/verify` | 없음 | `200` | 회원가입: "확인" |
-| 회원가입 | `POST /api/auth/signup` | 없음 | `201` 사용자 | 회원가입 화면 |
-| 로그인 (OAuth2 form) | `POST /api/auth/login` | 없음 | `200` 토큰 | 로그인 화면 |
-| 현재 사용자 | `GET /api/me` | 필요 | `200` 사용자 | 로그인 직후, 새로고침 시 로그인 복원 |
+| 회원가입 | `POST /api/users` | 없음 | `201` 사용자 | 회원가입 화면 |
+| 로그인 (OAuth2 form) | `POST /api/users/login` | 없음 | `200` 토큰 | 로그인 화면 |
+| 현재 사용자 | `GET /api/users/me` | 필요 | `200` 사용자 | 로그인 직후, 새로고침 시 로그인 복원 |
 | 목록 | `GET /api/todos?status=&sort=&page=&size=` | 필요 | `200` 목록 | 처음 열 때, 조건 변경, 모든 변경 후 재조회 |
 | 상세 | `GET /api/todos/{id}` | 필요 | `200` Todo | 항목을 눌러 상세 창을 열 때 |
 | 추가 | `POST /api/todos` | 필요 | `201` Todo | 추가 폼 |
@@ -28,6 +28,7 @@
 | 삭제 | `DELETE /api/todos/{id}` | 필요 | `204` (본문 없음) | 목록 휴지통, 상세 창 |
 
 "인증 필요" 요청에는 화면이 `Authorization: Bearer <access_token>` 헤더를 붙인다. 헤더가 없거나 토큰이 무효·만료면 `401`을 준다.
+백엔드에는 내 정보 수정·사용자 목록(관리자)·탈퇴(`PUT`·`GET`·`DELETE /api/users`)도 있지만 화면은 아직 쓰지 않는다.
 본문 형식은 JSON이고, **로그인만 OAuth2 form**(`application/x-www-form-urlencoded`)이다.
 
 ## 2. 인증 API
@@ -38,7 +39,7 @@
 방식은 SMTP 발송 + Redis 저장이다.
 
 ```
-이메일 입력 → 형식 검사 → POST .../send → 메일 수신 → 코드 입력 → POST .../verify → 비밀번호 입력 → POST /auth/signup
+이메일 입력 → 형식 검사 → POST .../send → 메일 수신 → 코드 입력 → POST .../verify → 비밀번호 입력 → POST /users
 ```
 
 **가입 전에 인증**한다. 계정을 먼저 만들지 않으므로 "미인증 계정"이 없고, 로그인 쪽은 바뀌지 않는다.
@@ -93,7 +94,7 @@
 Redis 키 예: `email_code:{이메일}` (값: 코드 해시·시도 횟수, TTL 5분), `email_code_cooldown:{이메일}` (TTL 60초), `email_verified:{이메일}` (TTL 30분). 이메일은 §2.6의 소문자 정규화를 거친 값으로 쓴다.
 코드는 서버 로그에 남기지 않는다. 화면의 콘솔 로그도 `code` 값을 가린다.
 
-### 2.2 회원가입 `POST /api/auth/signup`
+### 2.2 회원가입 `POST /api/users`
 
 ```json
 // 요청 — 비밀번호 확인 칸은 화면에서만 검사하고 보내지 않는다.
@@ -114,14 +115,14 @@ Redis 키 예: `email_code:{이메일}` (값: 코드 해시·시도 횟수, TTL 
 
 - 화면은 응답에 `id`와 `email`(문자열)이 있는지 확인한다. `name`은 상단 표시에 쓰고, 없으면 이메일을 대신 보여준다.
 - 서버는 화면의 인증 표시를 믿지 않고 `email_verified` 기록을 직접 확인한다. 가입에 성공하면 그 기록을 지운다.
-- 인증 여부는 서버가 Redis 기록으로 확인한다. `signup` 요청에는 이메일·비밀번호·이름만 담긴다.
+- 인증 여부는 서버가 Redis 기록으로 확인한다. 가입 요청에는 이메일·비밀번호·이름만 담긴다.
 
-### 2.3 로그인 `POST /api/auth/login` (OAuth2 Password 방식)
+### 2.3 로그인 `POST /api/users/login` (OAuth2 Password 방식)
 
 FastAPI의 `OAuth2PasswordRequestForm` 형식이다. **JSON이 아니라 form**으로 보낸다. `username`에 이메일을 넣는다.
 
 ```http
-POST /api/auth/login
+POST /api/users/login
 Content-Type: application/x-www-form-urlencoded
 
 grant_type=password&username=carol%40example.com&password=carol-password
@@ -136,24 +137,24 @@ grant_type=password&username=carol%40example.com&password=carol-password
 |---|---|---|
 | `access_token` | 문자열 (필수) | `Authorization: Bearer <access_token>`으로 보낸다. 화면은 내용을 해석하지 않는다(서명·만료 검증은 서버 몫) |
 | `token_type` | `"bearer"` | 다른 값이면 계약 위반으로 처리 |
-| `expires_in` | 초 단위 정수 | 저장할 때 만료 시각을 계산해 둔다. 새로고침 때 이미 지났으면 `/me`를 부르지 않고 로그인 화면으로 보낸다 |
+| `expires_in` | 초 단위 정수 | 저장할 때 만료 시각을 계산해 둔다. 새로고침 때 이미 지났으면 `/users/me`를 부르지 않고 로그인 화면으로 보낸다 |
 
 | 상태 | 언제 | 본문 예 | 화면 |
 |---|---|---|---|
-| `200` | 성공 | 위 토큰 | 토큰 저장 → `GET /api/me` → 할 일 화면 |
+| `200` | 성공 | 위 토큰 | 토큰 저장 → `GET /api/users/me` → 할 일 화면 |
 | `401` | 이메일 없음 **또는** 비밀번호 틀림 | `{"detail": "이메일 또는 비밀번호가 올바르지 않습니다."}` | **로그인 화면 안에서** "이메일 또는 비밀번호가 올바르지 않아요." 표시. 비밀번호 칸 비움. 세션 만료 처리와 섞지 않는다 |
 | `422` | `username`·`password` 누락 | Pydantic 기본 형식 (`loc: ["body","username"]`) | `username` 오류를 이메일 칸 아래에 표시 |
 
 - 두 실패 경우(없는 이메일, 틀린 비밀번호)에 **같은 문구·같은 상태 코드**를 쓴다.
-- `OAuth2PasswordBearer(tokenUrl="api/auth/login")`로 설정하면 Swagger의 "Authorize" 버튼도 같은 엔드포인트를 쓴다.
+- `OAuth2PasswordBearer(tokenUrl="/api/users/login")`로 설정하면 Swagger의 "Authorize" 버튼도 같은 엔드포인트를 쓴다.
 - 응답에 FastAPI 튜토리얼의 두 필드만 주지 말고 `expires_in`도 넣는다. 튜토리얼 예제에는 없는 필드다.
 - `username`은 서버에서 이메일과 같은 규칙으로 앞뒤 공백 제거·소문자 정규화해서 찾는다(§2.6).
 - 로그인 시도 횟수 제한은 첫 버전에 넣지 않는다. 나중에 넣으면 `429`로 주면 화면은 일반 오류로 안내한다.
 
-### 2.4 현재 사용자 `GET /api/me`
+### 2.4 현재 사용자 `GET /api/users/me`
 
 ```http
-GET /api/me
+GET /api/users/me
 Authorization: Bearer <access_token>
 ```
 
@@ -222,7 +223,7 @@ WWW-Authenticate: Bearer
 ```
 저장된 토큰 없음                 → 로그인 화면
 저장된 만료 시각이 지남           → 토큰 삭제, 로그인 화면 + "로그인이 만료되었어요" (서버 요청 없음)
-그 밖                            → "로그인 상태를 확인하는 중…" → GET /api/me
+그 밖                            → "로그인 상태를 확인하는 중…" → GET /api/users/me
    200                           → 할 일 화면 (주소의 필터·정렬·페이지 유지)
    401                           → 토큰 삭제, 로그인 화면 + 만료 안내
    연결 실패·5xx                  → 토큰 유지, "다시 시도" / "다시 로그인하기"
@@ -518,7 +519,7 @@ app.add_middleware(
 | 인증 누락 | Mock은 `Authorization` 헤더가 없으면 `401` (단위 테스트로 확인) |
 | 서버에서 토큰 만료 | 콘솔 `steptodoMock.expireSessions()` → 다음 요청 `401` |
 | 짧은 토큰 수명 | `?mock=1&mockTokenTtl=10` (10초) |
-| 로그인·가입·/me·메일 발송 실패 | `&mockFail=login` 또는 `signup`, `me`, `emailSend`, `emailVerify` + `&mockFailStatus=500` (`0`이면 연결 실패) |
+| 로그인·가입·/users/me·메일 발송 실패 | `&mockFail=login` 또는 `signup`, `me`, `emailSend`, `emailVerify` + `&mockFailStatus=500` (`0`이면 연결 실패) |
 | 권한 없음 | `&mockFail=update&mockFailStatus=403`. Mock은 다른 사용자의 할 일 id에 실제로 `403`을 준다 |
 | 다른 곳에서 지워진 항목 | 콘솔 `steptodoMock.remove(id)` |
 | 느린 응답 | `&mockDelay=1500` |
@@ -535,17 +536,17 @@ J='Content-Type: application/json'
 # 이메일 인증 + 회원가입
 curl -s -X POST "$API/auth/email-verification/send" -H "$J" -d '{"email":"carol@example.com"}'           # 200 {expires_in,resend_after}, 코드는 메일로만
 curl -s -o /dev/null -w '%{http_code}\n' -X POST "$API/auth/email-verification/send" -H "$J" -d '{"email":"carol@example.com"}'  # 429 (재발송 대기)
-curl -s -o /dev/null -w '%{http_code}\n' -X POST "$API/auth/signup" -H "$J" -d '{"email":"carol@example.com","password":"carol-password","name":"캐롤"}'  # 403 (인증 전)
+curl -s -o /dev/null -w '%{http_code}\n' -X POST "$API/users" -H "$J" -d '{"email":"carol@example.com","password":"carol-password","name":"캐롤"}'  # 403 (인증 전)
 curl -s -X POST "$API/auth/email-verification/verify" -H "$J" -d '{"email":"carol@example.com","code":"<메일로 받은 코드>"}'  # 200 {verified:true,...}
-curl -s -X POST "$API/auth/signup" -H "$J" -d '{"email":"carol@example.com","password":"carol-password","name":"캐롤"}'  # 201 {id,email,name,...}, 비밀번호 없음
+curl -s -X POST "$API/users" -H "$J" -d '{"email":"carol@example.com","password":"carol-password","name":"캐롤"}'  # 201 {id,email,name,...}, 비밀번호 없음
 curl -s -o /dev/null -w '%{http_code}\n' -X POST "$API/auth/email-verification/send" -H "$J" -d '{"email":"Carol@Example.com"}'  # 409
 
 # 로그인 (OAuth2 form)
-curl -s -o /dev/null -w '%{http_code}\n' -X POST "$API/auth/login" -d 'grant_type=password&username=carol@example.com&password=wrong-pass'  # 401
-curl -s -o /dev/null -w '%{http_code}\n' -X POST "$API/auth/login" -H "$J" -d '{"email":"carol@example.com","password":"carol-password"}'    # 422 (JSON은 받지 않음)
-TOKEN=$(curl -s -X POST "$API/auth/login" -d 'grant_type=password&username=carol@example.com&password=carol-password' | python3 -c 'import sys,json;print(json.load(sys.stdin)["access_token"])')
+curl -s -o /dev/null -w '%{http_code}\n' -X POST "$API/users/login" -d 'grant_type=password&username=carol@example.com&password=wrong-pass'  # 401
+curl -s -o /dev/null -w '%{http_code}\n' -X POST "$API/users/login" -H "$J" -d '{"email":"carol@example.com","password":"carol-password"}'    # 422 (JSON은 받지 않음)
+TOKEN=$(curl -s -X POST "$API/users/login" -d 'grant_type=password&username=carol@example.com&password=carol-password' | python3 -c 'import sys,json;print(json.load(sys.stdin)["access_token"])')
 A="Authorization: Bearer $TOKEN"
-curl -s "$API/me" -H "$A"                                              # 200 {id,email,...}
+curl -s "$API/users/me" -H "$A"                                              # 200 {id,email,...}
 curl -s -o /dev/null -w '%{http_code}\n' "$API/todos"                  # 401 (헤더 없음)
 curl -s -o /dev/null -w '%{http_code}\n' "$API/todos" -H 'Authorization: Bearer nope'  # 401
 
@@ -591,9 +592,10 @@ curl -s -i -X OPTIONS "$API/todos" -H 'Origin: http://localhost:5500' \
 | 11 | 기존 `todos` 행의 소유자 | **설계 단계부터 사용자 id 외래 키**. 별도 마이그레이션 없음 |
 | 12 | 토큰 저장 방식 | sessionStorage + Bearer 헤더 |
 | 13 | 로그인 시도 제한 | 첫 버전 없음 |
-| 14 | 사용자 이름 | **`name` 필수**, 앞뒤 공백 제거 후 1~20자. 가입 요청·가입 응답·`/me` 응답에 포함. 화면 상단에 "OO님"으로 표시 (2026-11-14 추가) |
+| 14 | 사용자 이름 | **`name` 필수**, 앞뒤 공백 제거 후 1~20자. 가입 요청·가입 응답·`/users/me` 응답에 포함. 화면 상단에 "OO님"으로 표시 (2026-11-14 추가) |
 | 15 | 할 일의 링크 | **`url` 선택**, 1개. `http`·`https`만, 최대 2,048자. 미리보기 없음 (2026-12-17 추가) |
 | 16 | 할 일의 장소 | **`place` 선택**, 이름만 저장, 최대 100자. 화면이 카카오맵 검색 링크를 만든다. 지도 임베드·좌표 없음 (2026-12-17 추가) |
+| 17 | 가입·로그인 경로 | 사용자 리소스는 **`/api/users`**(가입 `POST /api/users`, 로그인 `POST /api/users/login`, 내 정보 `GET /api/users/me`), 이메일 인증은 **`/api/auth/email-verification/*`**로 나눈다. 이전의 `/api/auth` 아래 가입·로그인 경로와 `/api` 바로 아래 내 정보 경로를 대신한다 (2027-01-01 변경) |
 
 ## 14. 이메일 인증 세부 합의
 
@@ -608,5 +610,5 @@ curl -s -i -X OPTIONS "$API/todos" -H 'Origin: http://localhost:5500' \
 | 5 | 시간·횟수 | 코드 5분, 재발송 60초, 5회 시도, 인증 유효 30분 | 시간은 응답 값을 따르므로 수정 없음 |
 | 6 | 틀린 코드 상태 코드 | `400` (만료도 같음) | 코드 칸 처리 수정 |
 | 7 | 재발송·시도 초과 | `429` | 표시 수정 |
-| 8 | 가입 시 인증 확인 | 서버가 Redis 기록 확인, 미인증은 `403` | 일회용 토큰 방식이면 `signup` 요청에 필드 추가 |
+| 8 | 가입 시 인증 확인 | 서버가 Redis 기록 확인, 미인증은 `403` | 일회용 토큰 방식이면 가입 요청에 필드 추가 |
 | 9 | 이미 가입된 이메일 확인 시점 | 코드 **발송 단계**에서 `409`, 코드를 보내지 않음 | 발송 단계에서 빼면 가입 단계의 `409`로 안내하며 화면 수정 없음 |
